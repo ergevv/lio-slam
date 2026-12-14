@@ -14,6 +14,7 @@ find_package(catkin REQUIRED COMPONENTS
   urdf
   xacro
 )
+find_package(gazebo REQUIRED)
 
 ## System dependencies are found with CMake's conventions
 # find_package(Boost REQUIRED COMPONENTS system)
@@ -110,6 +111,13 @@ catkin_package(
 #  CATKIN_DEPENDS gazebo_plugins gazebo_ros gazebo_ros_control urdf xacro
 #  DEPENDS system_lib
 )
+
+# 使用系统滑移驱动器的关节控制，卸载模型时先停止其 ROS 回调。
+add_library(scout_skid_steer_drive SHARED src/scout_skid_steer_drive.cc)
+target_compile_features(scout_skid_steer_drive PRIVATE cxx_std_17)
+target_include_directories(scout_skid_steer_drive PRIVATE ${catkin_INCLUDE_DIRS} ${GAZEBO_INCLUDE_DIRS})
+target_link_libraries(scout_skid_steer_drive ${catkin_LIBRARIES})
+install(TARGETS scout_skid_steer_drive LIBRARY DESTINATION ${CATKIN_PACKAGE_LIB_DESTINATION})
 
 ###########
 ## Build ##

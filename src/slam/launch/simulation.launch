@@ -1,0 +1,22 @@
+<launch>
+    <arg name="display_available" value="$(eval bool(optenv('DISPLAY', '')))"/>
+    <arg name="gui" default="$(arg display_available)"/>
+    <arg name="rviz" default="$(arg display_available)"/>
+    <arg name="gpu" default="$(arg display_available)"/>
+    <arg name="camera" default="$(arg display_available)"/>
+    <arg name="world_name" default="$(find scout_gazebo)/worlds/lab.world"/>
+    <arg name="config_path" default="$(find slam)/config/slam.yaml"/>
+
+    <!-- 同时启动仿真与定位，只打开显示地图轨迹的 RViz。 -->
+    <include file="$(find scout_gazebo)/launch/scout_gazebo.launch">
+        <arg name="gui" value="$(arg gui)"/>
+        <arg name="gpu" value="$(arg gpu)"/>
+        <arg name="camera" value="$(arg camera)"/>
+        <arg name="world_name" value="$(arg world_name)"/>
+        <arg name="rviz" value="false"/>
+    </include>
+    <include file="$(find slam)/launch/test.launch">
+        <arg name="config_path" value="$(arg config_path)"/>
+        <arg name="rviz" value="$(arg rviz)"/>
+    </include>
+</launch>

@@ -21,10 +21,11 @@ public:
 
     {
         noise = Eigen::Matrix<double, 18, 18>::Zero();
-        noise.block<3, 3>(0, 0) = _cov_acce_n[0] * Eigen::Matrix3d::Identity();
-        noise.block<3, 3>(3, 3) = _cov_gyro_n[0] * Eigen::Matrix3d::Identity();
-        noise.block<3, 3>(6, 6) = _cov_acce_n[0] * Eigen::Matrix3d::Identity();
-        noise.block<3, 3>(9, 9) = _cov_gyro_n[0] * Eigen::Matrix3d::Identity();
+        // 分别使用三个轴在静止初始化中估计的噪声方差。
+        noise.block<3, 3>(0, 0) = _cov_acce_n.asDiagonal();
+        noise.block<3, 3>(3, 3) = _cov_gyro_n.asDiagonal();
+        noise.block<3, 3>(6, 6) = _cov_acce_n.asDiagonal();
+        noise.block<3, 3>(9, 9) = _cov_gyro_n.asDiagonal();
         noise.block<3, 3>(12, 12) = _cov_acce_w;
         noise.block<3, 3>(15, 15) = _cov_gyro_w;
     }
@@ -109,7 +110,8 @@ public:
             // step_jacobian = F;
             // step_V = V;
             jacobian = F * jacobian;
-            covariance = F * covariance * F.transpose() + V * noise * V.transpose();
+            // V 已包含时间步长，连续时间噪声密度换算为该步采样方差时再除以 dt。
+            covariance = F * covariance * F.transpose() + (V * noise * V.transpose()) / _dt;
         }
     }
 
@@ -146,10 +148,11 @@ public:
     {
         Eigen::Quaterniond qj = start.q_ * delta_q;
         Eigen::Vector3d vj = start.q_.toRotationMatrix() * delta_v + start.v_ + g * sum_dt;
-        Eigen::Vector3d pj = start.q_.toRotationMatrix() * delta_p + start.p_ + start.v_ * sum_dt + 0.5d * g * sum_dt * sum_dt;
+        Eigen::Vector3d pj = start.q_.toRotationMatrix() * delta_p + start.p_ + start.v_ * sum_dt + 0.5 * g * sum_dt * sum_dt;
 
         auto state = slam_czc::State(start.timestamp_ + sum_dt, qj, pj, vj, linearized_bg, linearized_ba);
 
+        state.g_ = g;
         return state;
     }
 
@@ -175,7 +178,7 @@ public:
         using ScalarType = typename Derived::Scalar;
         Eigen::Matrix<ScalarType, 3, 3> dq_dbg = jacobian.block<3, 3>(3, 12).cast<ScalarType>();
         Eigen::Matrix<ScalarType, 3, 1> tem = dq_dbg * (bg - linearized_bg.cast<ScalarType>());
-        return delta_q.cast<ScalarType>() * theta2Q<Eigen::Matrix<ScalarType, 3, 1>>(tem);
+        return (delta_q.cast<ScalarType>() * theta2Q(tem)).normalized();
     }
 
     // 修改 getDeltaVelocity 方法签名以支持 Eigen::MatrixBase

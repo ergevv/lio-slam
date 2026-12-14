@@ -1,4 +1,5 @@
 #include "utility.h"
+#include <algorithm>
 
 namespace slam_czc
 {
@@ -17,6 +18,57 @@ namespace slam_czc
         PointType::Ptr cloud(new PointType);
         pcl::fromROSMsg(*cloud_msg, *cloud);
         return cloud;
+    }
+
+    // 用近场低处回波拟合地面。逐次缩窄距离带，并检查支持面积、法向与厚度。
+    std::optional<GroundPlane> fitGroundPlane(const PointType &cloud, const Eigen::Vector3d &up)
+    {
+        std::vector<Eigen::Vector3d> candidates;
+        std::vector<double> heights;
+        for (const auto &point : cloud)
+        {
+            const Eigen::Vector3d p = point.getVector3fMap().cast<double>();
+            const double h = up.dot(p);
+            const double radius2 = p.squaredNorm() - h * h;
+            if (h < -0.1 && radius2 > 0.5 && radius2 < 36.0 && p.allFinite())
+            {
+                candidates.push_back(p);
+                heights.push_back(h);
+            }
+        }
+        if (candidates.size() < 40)
+            return std::nullopt;
+        auto low = heights.begin() + heights.size() / 10;
+        std::nth_element(heights.begin(), low, heights.end());
+        GroundPlane plane(up, -*low);
+        for (double band : {0.08, 0.02})
+        {
+            Eigen::Vector3d sum = Eigen::Vector3d::Zero();
+            Eigen::Matrix3d second = Eigen::Matrix3d::Zero();
+            std::size_t count = 0;
+            for (const auto &p : candidates)
+            {
+                if (std::abs(plane.signedDistance(p)) > band)
+                    continue;
+                sum += p;
+                second.noalias() += p * p.transpose();
+                ++count;
+            }
+            if (count < 40 || count < candidates.size() / 10)
+                return std::nullopt;
+            const Eigen::Vector3d center = sum / count;
+            Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(second / count - center * center.transpose());
+            if (eig.info() != Eigen::Success || eig.eigenvalues()[1] < 0.10 ||
+                (band == 0.02 && eig.eigenvalues()[0] > 0.015 * 0.015))
+                return std::nullopt;
+            Eigen::Vector3d normal = eig.eigenvectors().col(0);
+            if (normal.dot(up) < 0)
+                normal = -normal;
+            if (normal.dot(up) < std::cos(15.0 * M_PI / 180.0))
+                return std::nullopt;
+            plane = GroundPlane(normal, center);
+        }
+        return plane;
     }
 
     Eigen::Matrix4f State::getTransform()
@@ -89,39 +141,29 @@ namespace slam_czc
         return sparseMat;
     }
 
-    bool marginalize(const Eigen::MatrixXd &H, const Eigen::VectorXd &b, Eigen::MatrixXd &Jr, Eigen::VectorXd &Er, const int m)
+    // 在平方根形式上消去旧状态，等价于 Schur 补，并避免将 IMU 信息矩阵的条件数平方。
+    bool marginalize(const Eigen::MatrixXd &J, const Eigen::VectorXd &residual,
+                     Eigen::MatrixXd &Jr, Eigen::VectorXd &Er, int old_size)
     {
-        //$$(H_{22} - H_{12}^TH_{11}^{-1}H_{12})\delta x_2 = b_2 - H_{12}^TH_{11}^{-1}b_1$$
+        const int retained = J.cols() - old_size;
+        if (retained != 15 || J.rows() < J.cols() || residual.size() != J.rows() ||
+            !J.allFinite() || !residual.allFinite())
+            return false;
 
-        // Amm矩阵的构建是为了保证其正定性
-        Eigen::MatrixXd Amm = 0.5 * (H.block(0, 0, m, m) + H.block(0, 0, m, m).transpose());
-        Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> saes(Amm); // 特征值分解
+        Eigen::MatrixXd projected(J.rows(), retained + 1);
+        projected.leftCols(retained) = J.rightCols(retained);
+        projected.col(retained) = residual;
+        if (old_size > 0)
+        {
+            Eigen::ColPivHouseholderQR<Eigen::MatrixXd> old_qr(J.leftCols(old_size));
+            Eigen::MatrixXd rotated = old_qr.householderQ().adjoint() * projected;
+            projected = rotated.bottomRows(rotated.rows() - old_qr.rank());
+        }
 
-        // ROS_ASSERT_MSG(saes.eigenvalues().minCoeff() >= -1e-4, "min eigenvalue %f", saes.eigenvalues().minCoeff());
-        //  一个逆矩阵的特征值是原矩阵的倒数，特征向量相同　select类似c++中 ? :运算符
-        //  利用特征值取逆来构造其逆矩阵
-        Eigen::MatrixXd Amm_inv = saes.eigenvectors() * Eigen::VectorXd((saes.eigenvalues().array() > eps).select(saes.eigenvalues().array().inverse(), 0)).asDiagonal() * saes.eigenvectors().transpose();
-
-        Eigen::VectorXd bmm = b.segment(0, m);     // 带边缘化的大小
-        Eigen::MatrixXd Amr = H.block(0, m, m, m); // 对应的四块矩阵
-        Eigen::MatrixXd Arm = H.block(m, 0, m, m);
-        Eigen::MatrixXd Arr = H.block(m, m, m, m);
-        Eigen::VectorXd brr = b.segment(m, m); // 剩下的参数
-        Eigen::MatrixXd H2 = Arr - Arm * Amm_inv * Amr;
-        Eigen::VectorXd b2 = brr - Arm * Amm_inv * bmm;
-
-        // 通过海森矩阵、b 求解雅可比矩阵和残差
-        Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> saes2(H2);
-        // 特征值取逆
-        Eigen::VectorXd S = Eigen::VectorXd((saes2.eigenvalues().array() > eps).select(saes2.eigenvalues().array(), 0));
-        Eigen::VectorXd S_inv = Eigen::VectorXd((saes2.eigenvalues().array() > eps).select(saes2.eigenvalues().array().inverse(), 0));
-
-        Eigen::VectorXd S_sqrt = S.cwiseSqrt();
-        Eigen::VectorXd S_inv_sqrt = S_inv.cwiseSqrt();
-        Jr = S_sqrt.asDiagonal() * saes2.eigenvectors().transpose();
-
-        Er =  S_inv_sqrt.asDiagonal() * saes2.eigenvectors().transpose() * (-b2);
-        return true;
+        // 压缩成固定的 15 维先验，和保留状态无关的常数残差可舍去。
+        Eigen::HouseholderQR<Eigen::MatrixXd> qr(projected.leftCols(retained));
+        Jr = qr.matrixQR().topRows(retained).triangularView<Eigen::Upper>();
+        Er = (qr.householderQ().adjoint() * projected.col(retained)).head(retained);
+        return Jr.allFinite() && Er.allFinite();
     }
-
 }

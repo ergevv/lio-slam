@@ -27,7 +27,7 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
 -->
 <robot xmlns:xacro="http://ros.org/wiki/xacro" name="scout_wheel">
 <!-- *joint_pose 是一个特殊参数，它表示一个可选的 XML 块，可以用来插入到宏生成的 XML 中。 -->
-    <xacro:macro name="scout_wheel_type1" params="wheel_prefix *joint_pose">
+    <xacro:macro name="scout_wheel_type1" params="wheel_prefix axis_y *joint_pose">
         <link name="${wheel_prefix}_wheel_link">
             <inertial>
                 <mass value="3" />
@@ -48,11 +48,20 @@ ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSI
             </collision>
         </link>
 
+        <!-- 给轮胎接触加入刚度和阻尼，减少刚性接触在静止 IMU 上产生的抖动。 -->
+        <gazebo reference="${wheel_prefix}_wheel_link">
+            <kp>300000</kp>
+            <kd>300</kd>
+            <minDepth>0.0005</minDepth>
+            <maxVel>0.1</maxVel>
+        </gazebo>
+
         <joint name="${wheel_prefix}_wheel" type="continuous">
             <parent link="base_link"/>
             <child link="${wheel_prefix}_wheel_link"/>
             <xacro:insert_block name="joint_pose"/>
-            <axis xyz="0 -1 0" rpy="0 0 0" />
+            <!-- 左右轮外观镜像安装，换算后四个转轴在底盘中均指向 +Y。 -->
+            <axis xyz="0 ${axis_y} 0" />
         </joint>
     </xacro:macro>
     

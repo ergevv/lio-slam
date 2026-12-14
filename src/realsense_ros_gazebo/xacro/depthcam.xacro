@@ -5,7 +5,7 @@
 
   <!-- INTEL REALSENSE D435 -->
 
-  <xacro:macro name="realsense_d435" params="sensor_name parent_link *origin rate">
+  <xacro:macro name="realsense_d435" params="sensor_name parent_link *origin rate simulate:=true">
 
     <xacro:property name="d435_cam_depth_to_left_ir_offset" value="0.0"/>
     <xacro:property name="d435_cam_depth_to_right_ir_offset" value="-0.050"/>
@@ -113,7 +113,8 @@
     </joint>
     <link name="${sensor_name}_color_optical_frame"/>
 
-    <!-- gazebo plugin -->
+    <!-- 无图形环境只保留相机的质量、碰撞和 TF，跳过需要渲染的传感器。 -->
+    <xacro:if value="${simulate}">
 
     <xacro:property name="deg_to_rad" value="0.01745329251994329577" />
 
@@ -243,6 +244,7 @@
       </plugin>
     </gazebo>
 
+    </xacro:if>
   </xacro:macro>
 
   <!-- INTEL REALSENSE R200 -->

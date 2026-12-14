@@ -1,22 +1,15 @@
 <launch>
+    <arg name="config_path" default="$(find slam)/config/slam.yaml"/>
+    <arg name="rviz" default="$(eval bool(optenv('DISPLAY', '')))"/>
+    <arg name="play_bag" default="false"/>
+    <arg name="bag_rate" default="1.0"/>
+    <arg name="bag_path" default="$(find slam)/bag/pc_imu.bag"/>
 
-
-
-
-    <arg name="bag_path" default = "$(find slam)/bag/pc_imu.bag" />
-    <arg name="config_path" default = "$(find slam)/config/slam.yaml" />
-
-
-    <node name="slam" pkg="slam" type="run_slam">
-        <param name="config_file" type="string" value="$(arg config_path)" />
+    <!-- 在线模式接收已有话题，录包模式使用录包发布的仿真时钟。 -->
+    <param if="$(arg play_bag)" name="/use_sim_time" value="true"/>
+    <node name="slam" pkg="slam" type="run_slam" output="screen" required="true">
+        <param name="config_file" value="$(arg config_path)"/>
     </node>
-
-
-    <!--- Run Rviz-->
-    <node pkg="rviz" type="rviz" name="test_rviz" args="-d $(find slam)/launch/rviz/rviz.rviz" />
-
-
-    <!-- <node pkg="rosbag" type="play" name="playback" args="/home/erge/桌面/开源工程/ros_ws/pc_imu.bag" output="screen"/> -->
-
-
+    <node if="$(arg play_bag)" name="playback" pkg="rosbag" type="play" args="--clock --delay=1 --rate=$(arg bag_rate) '$(arg bag_path)'"/>
+    <node if="$(arg rviz)" name="test_rviz" pkg="rviz" type="rviz" args="-d $(find slam)/launch/rviz/rviz.rviz"/>
 </launch>

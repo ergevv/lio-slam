@@ -37,11 +37,12 @@
 
         <!-- 被引用的link -->
         <gazebo reference="imu_base">
-            <material>Gazebo/Bule</material>
+            <material>Gazebo/Blue</material>
             <gravity>true</gravity>
             <sensor name="imu_sensor" type="imu">
             <always_on>true</always_on>
-            <update_rate>200</update_rate>
+            <!-- 物理采样和 ROS 输出都采用 100 Hz，避免隔点取样放大接触振动。 -->
+            <update_rate>100</update_rate>
             <visualize>true</visualize>
             <topic>__default_topic__</topic>
             <plugin filename="libgazebo_ros_imu_sensor.so" name="imu_plugin">

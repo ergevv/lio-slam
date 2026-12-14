@@ -86,20 +86,20 @@ GazeboRosVelodyneLaser::~GazeboRosVelodyneLaser()
   laser_queue_.disable();
   if (nh_) {
     nh_->shutdown();
-    delete nh_;
-    nh_ = NULL;
   }
-  callback_laser_queue_thread_.join();
+  // 队列线程还会读取节点状态，必须先退出线程再释放节点。
+  if (callback_laser_queue_thread_.joinable()) {
+    callback_laser_queue_thread_.join();
+  }
+  sub_.reset();
+  delete nh_;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 // Load the controller
 void GazeboRosVelodyneLaser::Load(sensors::SensorPtr _parent, sdf::ElementPtr _sdf)
 {
-  // Load plugin
-  RayPlugin::Load(_parent, _sdf);
-
-  // Initialize Gazebo node
+  // 在连接回调中订阅 Gazebo 的扫描话题，避免另外注册裸 GPU 渲染回调。
   gazebo_node_ = gazebo::transport::NodePtr(new gazebo::transport::Node());
   gazebo_node_->Init();
 

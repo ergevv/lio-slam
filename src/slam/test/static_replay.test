@@ -1,0 +1,11 @@
+<launch>
+    <!-- 使用随仓库提供的静止录包，覆盖从传感器回调到最终轨迹的完整链路。 -->
+    <include file="$(find slam)/launch/test.launch">
+        <arg name="play_bag" value="true"/>
+        <arg name="rviz" value="false"/>
+        <arg name="bag_rate" value="1.5"/>
+    </include>
+    <test pkg="slam" type="test_static_replay.py" test-name="static_replay" time-limit="90">
+        <param name="bag" value="$(find slam)/bag/pc_imu.bag"/>
+    </test>
+</launch>

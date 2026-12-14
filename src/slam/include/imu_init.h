@@ -12,7 +12,6 @@ namespace slam_czc
         {
             Options() {}
             double init_need_time_ = 10;
-            int init_imu_max_size_ = 2000;
             int init_imu_min_size_ = 100;
             double max_gyro_var_ = 0.5;
             double max_acce_var_ = 0.05;
@@ -30,7 +29,8 @@ namespace slam_czc
         Options options_;
         bool init_success_ = false;
         std::deque<slam_czc::IMU> init_imu_deque_;
-        double init_begin_time = 0;
+        double last_attempt_ = -1;
+        double sample_period_ = 0;  // 原始 IMU 平均周期，用于把样本方差换算为噪声密度平方。
         Eigen::Vector3d gravity_ = Eigen::Vector3d::Zero();
 
         

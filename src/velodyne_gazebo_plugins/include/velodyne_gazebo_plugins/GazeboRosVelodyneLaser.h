@@ -53,11 +53,6 @@
 #include <gazebo/common/Time.hh>
 #include <gazebo/common/Plugin.hh>
 #include <gazebo/sensors/SensorTypes.hh>
-#if GAZEBO_GPU_RAY
-#include <gazebo/plugins/GpuRayPlugin.hh>
-#else
-#include <gazebo/plugins/RayPlugin.hh>
-#endif
 
 #include <boost/algorithm/string/trim.hpp>
 #include <boost/bind.hpp>
@@ -67,25 +62,25 @@
 
 #if GAZEBO_GPU_RAY
 #define GazeboRosVelodyneLaser GazeboRosVelodyneGpuLaser
-#define RayPlugin GpuRayPlugin
 #define RaySensorPtr GpuRaySensorPtr
 #endif
 
 namespace gazebo
 {
 
-  class GazeboRosVelodyneLaser : public RayPlugin
+  // 扫描由 Gazebo transport 提供，直接使用传感器插件接口即可。
+  class GazeboRosVelodyneLaser : public SensorPlugin
   {
     /// \brief Constructor
     /// \param parent The parent entity, must be a Model or a Sensor
     public: GazeboRosVelodyneLaser();
 
     /// \brief Destructor
-    public: ~GazeboRosVelodyneLaser();
+    public: ~GazeboRosVelodyneLaser() override;
 
     /// \brief Load the plugin
     /// \param take in SDF root element
-    public: void Load(sensors::SensorPtr _parent, sdf::ElementPtr _sdf);
+    public: void Load(sensors::SensorPtr _parent, sdf::ElementPtr _sdf) override;
 
     /// \brief Subscribe on-demand
     private: void ConnectCb();

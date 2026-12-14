@@ -1,119 +1,76 @@
 #ifndef IMU_PROCESS_H
 #define IMU_PROCESS_H
 
-#include "utility.h"
-#include <deque>
-#include "imu_init.h"
-#include "integration_base.h"
-#include "ceres/ceres.h"
 #include "factor.h"
+#include "imu_init.h"
 #include "parameters.h"
 #include <nav_msgs/Path.h>
+#include <pcl/registration/ndt.h>
+#include <pcl/registration/icp.h>
+#include <tf/transform_broadcaster.h>
 
 namespace slam_czc
 {
-    class Process
+    // 复用 PCL 已构建的目标网格，避免为检查有效单元数再做一次滤波。
+    class ScanMatcher : public pcl::NormalDistributionsTransform<Point, Point>
     {
-    private:
-        /* data */
     public:
-        Process(std::string imu_topic, std::string pc_topic);
-        void addIMU(slam_czc::ImuPtr imu)
-        {
-            last_timestamp_imu_ = imu->timestamp_;
-            imu_deque_.push_back(imu);
-        }
-
-        void processIMU(const sensor_msgs::Imu::ConstPtr &imu_msg)
-        {
-            addIMU(convertToIMU(imu_msg));
-        }
-
-        bool dataAlign();
-        bool dataProcess();
-
-        void processPointCloud(const sensor_msgs::PointCloud2::ConstPtr &pc_msg)
-        {
-            if (pc_msg->header.stamp.toSec() < last_timestamp_pc_)
-            {
-                ROS_WARN("data exception, clear pc_deque_");
-                pc_deque_.clear();
-            }
-            last_timestamp_pc_ = pc_msg->header.stamp.toSec();
-            PointType::Ptr cloud = convertToPCL(pc_msg);
-            pc_deque_.push_back(cloud);
-            // string
-            // ROS_INFO("%d , %d",cloud->points);
-            dataAlign();
-        }
-
-        bool initIMU();
-        bool predictByIMU();
-        bool alignByPC();
-        bool optimize();
-        bool vecter2double();
-        void updatePath(const State &state);
-
-        ros::NodeHandle nh;
-        ros::Subscriber sub_imu;
-        ros::Subscriber sub_point_cloud;
-        ros::Publisher pub_path_;
-
-        std::string map_frame_id_ = "map";
-
-        nav_msgs::Path global_path_;
-
-        std::shared_ptr<IntegrationBase> imu_pre_ = nullptr;
-
-        State current_state_;
-        State last_state_;
-        State last_key_state_;
-
-        std::deque<slam_czc::ImuPtr> imu_deque_;
-        std::deque<slam_czc::PointType::Ptr> pc_deque_;
-        double last_timestamp_imu_ = -1;
-        bool pc_pushed_ = false;
-
-        SortedData sorted_data_;
-        bool imu_init_flag = false;
-        StaticIMUInit imu_init_;
-        double last_timestamp_pc_ = -1;
-        ImuPtr last_imu_ = nullptr;
-
-        bool pc_first_flag_ = true;
-        Eigen::Vector3d TIL_{-0.17, 0, 0.255};
-        Eigen::Quaterniond QIL_ = Eigen::Quaterniond::Identity();
-        pcl::NormalDistributionsTransform<Point, Point> ndt_; // 模板得是点的类型`
-        Eigen::Matrix4f ndt_pose_;
-        PointType::Ptr pc_key_;
-        Eigen::Matrix<double, 15, 15> prior_info_ = Eigen::Matrix<double, 15, 15>::Identity();
-        double current_p_[3];
-        double current_q_[4];
-        double current_v_[3];
-        double current_bg_[3];
-        double current_ba_[3];
-
-        double last_p_[3];
-        double last_q_[4];
-        double last_v_[3];
-        double last_bg_[3];
-        double last_ba_[3];
-
-        Eigen::Vector3d g_{0.0, 0.0, -9.8};
-        double acc_n_, acc_w_;
-        double gyr_n_, gyr_w_;
-
-        Eigen::MatrixXd Jr_;
-        Eigen::VectorXd Er_;
-        bool marg_success_ = false;
-        double marg_weight_ = 1.0;
-        double p_thresh_ = 0.3;
-        double q_thresh_ = 5.0;
-
-        int num_key_frame_ = 0; 
-        double leaf_size_ = 0.5;
+        std::size_t targetCellCount() { return target_cells_.getCentroids()->size(); }
     };
 
-}
+    // 使用实际参与精配准的对应点判断重叠度，视野中新出现的物体不计入残差。
+    class ScanRefiner : public pcl::IterativeClosestPoint<Point, Point>
+    {
+    public:
+        bool reliable(double min_overlap, double max_fitness) const
+        {
+            if (!hasConverged() || correspondences_->empty() || correspondences_->size() < input_->size() * min_overlap)
+                return false;
+            double sum = 0;
+            for (const auto &pair : *correspondences_)
+                sum += pair.distance;
+            return sum / correspondences_->size() <= max_fitness;
+        }
+    };
 
+    class Process
+    {
+    public:
+        Process(std::string imu_topic, std::string pc_topic);
+
+    private:
+        void processIMU(const sensor_msgs::Imu::ConstPtr &msg);
+        void processPointCloud(const sensor_msgs::PointCloud2::ConstPtr &msg);
+        void processReadyScans();
+        void processScan(const sensor_msgs::PointCloud2::ConstPtr &scan, const std::vector<ImuPtr> &samples);
+        void resetTracking();
+        void resetIntegration();
+        bool updateKeyMap(const PointType::Ptr &scan, const State &state);
+        void anchorGround(const GroundPlane &plane, const State &state);
+        bool optimize(State &prediction, const Eigen::Matrix4f *observation, const std::optional<GroundPlane> &ground);
+        void publishPose(const State &state, const ros::Time &stamp);
+
+        ros::NodeHandle nh_{"~"};
+        Parameters config_;
+        ros::Subscriber sub_imu_, sub_pc_;
+        ros::Publisher pub_path_;
+        tf::TransformBroadcaster broadcaster_;
+        nav_msgs::Path path_;
+
+        std::deque<ImuPtr> imu_queue_;
+        std::deque<sensor_msgs::PointCloud2::ConstPtr> pc_queue_;
+        ImuPtr last_raw_imu_, last_imu_;
+        double last_imu_time_ = -1, last_pc_time_ = -1;
+        StaticIMUInit imu_init_;
+        std::shared_ptr<IntegrationBase> imu_pre_;
+        State last_state_, last_key_state_;
+
+        ScanMatcher ndt_;
+        ScanRefiner icp_;
+        PointType::Ptr map_;
+        std::optional<GroundPlane> ground_ref_;
+        Eigen::MatrixXd prior_jacobian_;
+        Eigen::VectorXd prior_error_;
+    };
+}
 #endif

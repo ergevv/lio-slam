@@ -1,30 +1,35 @@
-
-%YAML:1.0
-
 mapping:
-  extrinsic_T: [ -0.17, 0, 0.255 ]
-  extrinsic_R: [ 1, 0, 0,
-                 0, 1, 0,
-                 0, 0, 1 ]
+  # 雷达扫描原点在 IMU 系中的位姿，包含 VLP-16 安装面到扫描中心的 0.0377 m。
+  extrinsic_T: [-0.17, 0, 0.2927]
+  extrinsic_R: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+  # Scout 的 IMU 与底盘坐标轴平行，单位为米。
+  imu_in_base: [-0.03, 0, 0.105]
+  # 源扫描和目标地图分别降采样，让 NDT 单元中保留足够的点用于估计协方差。
+  scan_leaf: 0.2
+  map_leaf: 0.1
+  ndt_resolution: 1.0
+  min_target_cells: 10
+  max_fitness: 0.025  # 对应点的最大平均平方残差，单位 m²
+  min_overlap: 0.5    # 扫描中至少一半的采样点应在地图中找到对应
+  position_std: 0.025 # 激光平移观测标准差，单位米
+  angle_std: 0.01     # 激光旋转观测标准差，单位弧度
+  # 实验室为同一片平地。只在看见地面时加入实测法向和距离，多坡面场景可关闭。
+  use_ground_plane: true
+  ground_height_std: 0.01  # 米
+  ground_normal_std: 0.01  # 法向的小角度标准差，单位弧度
 
 rviz:
-  map_frame_id = "map" 
+  map_frame_id: map
 
+# 连续时间测量噪声密度下限、零偏随机游走和 lab.world 的重力大小。
+acc_n: 0.12  # (m/s²)/√Hz
+gyr_n: 0.012 # (rad/s)/√Hz
+acc_w: 0.00004
+gyr_w: 2.0e-6
+g_norm: 9.8
 
-#imu parameters       The more accurate parameters you provide, the better performance
-acc_n: 0.08          # accelerometer measurement noise standard deviation. #0.2   0.04
-gyr_n: 0.004         # gyroscope measurement noise standard deviation.     #0.05  0.004
-acc_w: 0.00004         # accelerometer bias random work noise standard deviation.  #0.02
-gyr_w: 2.0e-6       # gyroscope bias random work noise standard deviation.     #4.0e-5
-g_norm: 9.81007     # gravity magnitude
-
-
-#optimization parameters
-max_solver_time: 0.04  # max solver itration time (ms), to guarantee real time
-max_num_iterations: 8   # max solver itrations, to guarantee real time
-
-weight: 1.0
-
+max_solver_time: 0.04  # 每帧求解时间上限，单位秒
+max_num_iterations: 10
 key_pose_thresh:
-  p_thresh: 0.3
-  q_thresh: 5.0
+  p_thresh: 0.3  # 米
+  q_thresh: 5.0  # 度

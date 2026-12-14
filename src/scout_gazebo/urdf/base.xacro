@@ -20,6 +20,9 @@
 
     <xacro:arg name="gpu" default="true"/>
     <xacro:property name="gpu" value="$(arg gpu)" />
+    <xacro:arg name="camera" default="true"/>
+    <!-- CPU 使用与自带录包相同的 440 个水平方向，控制射线碰撞查询的开销。 -->
+    <xacro:property name="laser_samples" value="${3000 if str(gpu).lower() == 'true' else 440}"/>
     <xacro:arg name="organize_cloud" default="true"/>
     <xacro:property name="organize_cloud" value="$(arg organize_cloud)" />
     
@@ -36,14 +39,14 @@
     
     <!-- D435i RGB-D相机相关 -->
     <xacro:include filename="$(find realsense_ros_gazebo)/xacro/depthcam.xacro"/>
-    <xacro:realsense_d435 sensor_name="camera" parent_link="base_link" rate="30.0">
+    <xacro:realsense_d435 sensor_name="camera" parent_link="base_link" rate="30.0" simulate="$(arg camera)">
     <origin rpy="0 0 0" xyz="0 0 0.3"/>
     </xacro:realsense_d435>
     
     <!-- VLP16 激光雷达 -->
     <xacro:include filename="$(find scout_gazebo)/urdf/laser_support.xacro" />
     <xacro:include filename="$(find velodyne_description)/urdf/VLP-16.urdf.xacro"/>
-    <xacro:VLP-16 parent="support" name="velodyne" topic="/velodyne_points" organize_cloud="${organize_cloud}" hz="10" samples="3000" gpu="${gpu}">
+    <xacro:VLP-16 parent="support" name="velodyne" topic="/velodyne_points" organize_cloud="${organize_cloud}" hz="10" samples="${laser_samples}" gpu="${gpu}">
           <origin xyz="0 0 ${support_length/2}" rpy="0 0 0" />
     </xacro:VLP-16>
 
@@ -97,16 +100,16 @@
     <!-- 宏  Scout wheel macros -->
     <!-- wheel labeled from 0 to 3, conter-clockwise, starting from front right wheel -->
     <!-- motor 1 and 2 (left side) are mechanically installed in a reversed direction -->
-    <xacro:scout_wheel_type1 wheel_prefix="front_right">
-        <origin xyz="${wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="3.14 0 0" />
+    <xacro:scout_wheel_type1 wheel_prefix="front_right" axis_y="-1">
+        <origin xyz="${wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="${M_PI} 0 0" />
     </xacro:scout_wheel_type1>
-    <xacro:scout_wheel_type2 wheel_prefix="front_left">
+    <xacro:scout_wheel_type2 wheel_prefix="front_left" axis_y="1">
         <origin xyz="${wheelbase/2} ${track/2} ${wheel_vertical_offset}" rpy="0 0 0" />
     </xacro:scout_wheel_type2>
-    <xacro:scout_wheel_type1 wheel_prefix="rear_left">
+    <xacro:scout_wheel_type1 wheel_prefix="rear_left" axis_y="1">
         <origin xyz="${-wheelbase/2} ${track/2} ${wheel_vertical_offset}" rpy="0 0 0" />
     </xacro:scout_wheel_type1>
-    <xacro:scout_wheel_type2 wheel_prefix="rear_right">
-        <origin xyz="${-wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="3.14 0 0" />
+    <xacro:scout_wheel_type2 wheel_prefix="rear_right" axis_y="-1">
+        <origin xyz="${-wheelbase/2} ${-track/2} ${wheel_vertical_offset}" rpy="${M_PI} 0 0" />
     </xacro:scout_wheel_type2>
 </robot>

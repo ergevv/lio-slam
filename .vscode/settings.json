@@ -1,5 +1,5 @@
 {
-    "workbench.colorTheme": "Default Dark+",
+    "workbench.colorTheme": "Light Modern",
     "cmake.configureOnOpen": true,
     "window.zoomLevel": 0,
     "editor.minimap.enabled": false,
@@ -107,6 +107,8 @@
         "variant": "cpp",
         "core": "cpp",
         "numericaldiff": "cpp"
-    }
+    },
+    "ros.distro": "noetic",
+    "cmake.sourceDirectory": "/home/erge/work/slam/lio-slam/src"
 
 }

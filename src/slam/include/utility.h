@@ -1,36 +1,21 @@
 #ifndef UTILITY_H
 #define UTILITY_H
 
-#define PCL_NO_PRECOMPILE
-
-#include <pcl/filters/passthrough.h>
-#include <pcl/filters/impl/passthrough.hpp>
 #include <ros/ros.h>
 #include <Eigen/Dense>
 #include <Eigen/Sparse>
-#include <Eigen/SparseCore>
-#include <pcl/point_cloud.h>                 // pcl::PointCloud
-#include <pcl/point_types.h>                 // pcl::PointXYZ
-#include <pcl_conversions/pcl_conversions.h> // pcl::fromROSMsg
-#include <pcl/registration/ndt.h>            // NDT算法
-#include <sensor_msgs/PointCloud2.h>
+#include <pcl/point_cloud.h>
+#include <pcl/point_types.h>
+#include <pcl_conversions/pcl_conversions.h>
 #include <sensor_msgs/Imu.h>
-#include <string>
-#include "pcl/impl/pcl_base.hpp"
-#include "pcl/kdtree/impl/kdtree_flann.hpp"
-#include "pcl/search/impl/organized.hpp"
-#include "pcl/surface/impl/convex_hull.hpp"
-// #include <pcl/filters.h>
-#include <pcl/filters/voxel_grid.h>
-#include <pcl/filters/voxel_grid_covariance.h>
-#include <pcl/search/kdtree.h>
-#include <pcl/io/pcd_io.h>
-#include <pcl/search/impl/search.hpp>
-
-// Ceres 头文件
+#include <sensor_msgs/PointCloud2.h>
 #include <ceres/ceres.h>
-
-#include <tf/transform_broadcaster.h>
+#include <deque>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace slam_czc
 {
@@ -50,27 +35,15 @@ namespace slam_czc
 
     ImuPtr convertToIMU(const sensor_msgs::Imu::ConstPtr &imu_msg);
 
-    // 自定义点云结构
-    struct EIGEN_ALIGN16 Point
-    {
-        PCL_ADD_POINT4D;
-        float intensity;
-        float time;
-        std::uint16_t ring;
-        EIGEN_MAKE_ALIGNED_OPERATOR_NEW
-    };
-
-}
-
-//(type, member_name, field_name)。这里的 type 是字段的数据类型，member_name 是结构体成员变量的名字，field_name 是点云字段的名字。
-POINT_CLOUD_REGISTER_POINT_STRUCT(slam_czc::Point,
-                                  (float, x, x)(float, y, y)(float, z, z)(float, intensity, intensity)(float, time, time)(std::uint16_t, ring, ring))
-
-namespace slam_czc
-{
-    using PointType = pcl::PointCloud<slam_czc::Point>;
+    // 仿真每帧同时采样，定位仅使用 XYZ，复用 PCL 预编译的标准点型。
+    using Point = pcl::PointXYZ;
+    using PointType = pcl::PointCloud<Point>;
     // ::Ptr , pcl自带的h智能指针简易写法
     PointType::Ptr convertToPCL(const sensor_msgs::PointCloud2::ConstPtr &cloud_msg);
+
+    // 平面采用 n·x + d = 0，向上的单位法向使 d 等于传感器离地距离。
+    using GroundPlane = Eigen::Hyperplane<double, 3>;
+    std::optional<GroundPlane> fitGroundPlane(const PointType &cloud, const Eigen::Vector3d &up);
 
     struct SortedData
     {
@@ -145,7 +118,7 @@ namespace slam_czc
 
     Eigen::SparseMatrix<double> CRSMatrix2EigenMatrix(const ceres::CRSMatrix *crs);
 
-    bool marginalize(const Eigen::MatrixXd &H, const Eigen::VectorXd &b, Eigen::MatrixXd &Jr, Eigen::VectorXd &br, const int m);
+    bool marginalize(const Eigen::MatrixXd &J, const Eigen::VectorXd &residual, Eigen::MatrixXd &Jr, Eigen::VectorXd &Er, int old_size);
 }
 
 #endif

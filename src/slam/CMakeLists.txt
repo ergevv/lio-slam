@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.0.2)
 project(slam)
-set(CMAKE_BUILD_TYPE "Debug")
+# 允许从 catkin_make 选择 Release 或 Debug，默认使用适合实时配准的优化配置。
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
 set(CMAKE_CXX_STANDARD 17) 
 ## Compile as C++11, supported in ROS Kinetic and newer
 # add_compile_options(-std=c++11)
@@ -12,10 +15,13 @@ find_package(catkin REQUIRED COMPONENTS
   roscpp
   rospy
   std_msgs
+  sensor_msgs
+  nav_msgs
+  tf
   pcl_ros
   pcl_conversions
 )
-find_package(YAML-CPP REQUIRED)
+find_package(yaml-cpp REQUIRED)
 find_package(Eigen3 REQUIRED)
 
 # set(PCL_DIR "/home/erge/cpp/package/pcl-1.14-install/share/pcl-1.14") 
@@ -222,7 +228,11 @@ catkin_install_python(PROGRAMS
 # endif()
 
 ## Add folders to be run by python nosetests
-# catkin_add_nosetests(test)
+# 回归测试直接播放仿真录包，检查定位的高度及时间同步。
+if(CATKIN_ENABLE_TESTING)
+  find_package(rostest REQUIRED)
+  add_rostest(test/static_replay.test DEPENDENCIES run_slam)
+endif()
 
 
 
@@ -289,4 +299,4 @@ target_link_libraries(
 #                ${OpenCV_INCLUDE_DIRS})
 # target_link_libraries(run_ceres
 #                ${CERES_LIBRARIES}
-#                ${OpenCV_LIBS})   
+#                ${OpenCV_LIBS})

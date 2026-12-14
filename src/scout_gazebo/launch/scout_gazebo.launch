@@ -1,28 +1,22 @@
 <launch>
-    <!--- Sim Time -->
-    <!-- <param name="/use_sim_time" value="true" /> -->
+    <arg name="model_xacro" default="$(find scout_gazebo)/urdf/base.xacro"/>
+    <arg name="world_name" default="$(find scout_gazebo)/worlds/lab.world"/>
+    <arg name="display_available" value="$(eval bool(optenv('DISPLAY', '')))"/>
+    <arg name="gui" default="$(arg display_available)"/>
+    <arg name="rviz" default="$(arg display_available)"/>
+    <arg name="gpu" default="$(arg display_available)"/>
+    <arg name="camera" default="$(arg display_available)"/>
 
-    <arg name = "model_xacro" default = "$(find scout_gazebo)/urdf/base.xacro" />
-    <!-- 将 Urdf 文件的内容加载到参数服务器 -->
-    <param name="robot_description" command="$(find xacro)/xacro $(arg model_xacro)" />
-    <!-- Launch  the joint state publisher -->
-    <node name="joint_state_publisher" pkg="joint_state_publisher_gui" type="joint_state_publisher_gui" ></node>
-    <!-- Launch  the robot state publisher -->
-    <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher" />
+    <!-- 轮角来自 Gazebo，固定传感器外参和活动关节由同一个 URDF 发布。 -->
+    <param name="robot_description" command="$(find xacro)/xacro '$(arg model_xacro)' gpu:=$(arg gpu) camera:=$(arg camera)"/>
+    <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher"/>
+    <node if="$(arg rviz)" name="rviz" pkg="rviz" type="rviz" args="-d $(find scout_gazebo)/config/show_robot.rviz"/>
 
-    <!-- Loading rviz files -->
-    <node name="rviz" pkg="rviz" type="rviz" args="-d $(find scout_gazebo)/config/show_robot.rviz" /> 
-    
-    <!-- 在 gazebo 中启动一个环境 -->
-    <include file="$(find gazebo_ros)/launch/empty_world.launch"> 
-        <arg name="world_name" value="$(find scout_gazebo)/worlds/lab.world" /> 
+    <include file="$(find gazebo_ros)/launch/empty_world.launch">
+        <arg name="world_name" value="$(arg world_name)"/>
+        <arg name="gui" value="$(arg gui)"/>
+        <arg name="use_sim_time" value="true"/>
     </include>
-    
-    <!-- 在 gazebo 中加载机器人模型  -->
-    <node pkg="gazebo_ros" type="spawn_model" name="model" args="-urdf -model scout -param robot_description"  />  
-
-    <!-- <include file="$(find lio_sam)/launch/run.launch"/>  -->
-
-    <!-- <node name="slam" pkg="slam" type="run_slam" /> -->
-
+    <!-- 初始底盘高度等于轮半径加轮轴偏移，启动时轮胎刚好接触地面。 -->
+    <node name="model" pkg="gazebo_ros" type="spawn_model" args="-urdf -model scout -z 0.235 -param robot_description"/>
 </launch>
